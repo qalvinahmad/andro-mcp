@@ -1,87 +1,29 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-
-import { createServer } from "../dist/server.js";
-
-// A script cannot stand in for adb.exe.
-const skip = process.platform === "win32" ? "needs a fake adb script" : false;
-
-// Answers like adb for one device and writes every call to calls.log.
-const FAKE_ADB = `#!/usr/bin/env node
-const fs = require("fs");
-const path = require("path");
-const dir = process.env.FAKE_ADB_DIR;
-const args = process.argv.slice(2);
-const line = args.join(" ");
-fs.appendFileSync(path.join(dir, "calls.log"), line + "\\n");
-const flag = path.join(dir, "stopped");
-if (line === "devices") {
-	process.stdout.write("List of devices attached\\nS1\\tdevice\\n");
-} else if (line.includes("getprop")) {
-	process.stdout.write("Pixel\\n");
-} else if (line.includes("wm size")) {
-	process.stdout.write(fs.readFileSync(path.join(dir, "size"), "utf8"));
-} else if (line.includes("screencap")) {
-	process.stdout.write(Buffer.concat([Buffer.from("[Warning] Multiple displays\\n"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 9])]));
-} else if (line.includes("screenrecord")) {
-	if (fs.existsSync(path.join(dir, "no-recording"))) {
-		process.stderr.write("screenrecord: not supported\\n");
-		process.exit(1);
-	}
-	process.stdout.write("4242\\n");
-	const timer = setInterval(() => {
-		if (fs.existsSync(flag)) {
-			clearInterval(timer);
-		}
-	}, 20);
-} else if (line.includes("kill -2 4242")) {
-	fs.writeFileSync(flag, "");
-} else if (args[2] === "pull") {
-	fs.writeFileSync(args[4], "video");
-}
-`;
+import { callsOf, connect, resetFakeAdb, skip, useFakeAdb } from "./fake.mjs";
 
 let dir;
 let client;
 let cleanup;
+let call;
 
-const calls = () => fs.readFileSync(path.join(dir, "calls.log"), "utf8").trim().split("\n");
-const call = (name, args = {}) => client.callTool({ name, arguments: args });
+const calls = () => callsOf(dir);
 
 before(async () => {
 	if (skip) {
 		return;
 	}
-	dir = fs.mkdtempSync(path.join(os.tmpdir(), "android-mcp-"));
-	fs.mkdirSync(path.join(dir, "platform-tools"));
-	fs.writeFileSync(path.join(dir, "platform-tools", "adb"), FAKE_ADB, { mode: 0o755 });
-	process.env.ANDROID_HOME = dir;
-	process.env.FAKE_ADB_DIR = dir;
-	delete process.env.ANDROID_MCP_DEVICE;
-
-	const created = createServer();
-	cleanup = created.cleanup;
-	const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-	await created.server.connect(serverSide);
-	client = new Client({ name: "test", version: "1" });
-	await client.connect(clientSide);
+	dir = useFakeAdb();
+	({ client, cleanup, call } = await connect());
 });
 
 beforeEach(() => {
-	if (skip) {
-		return;
+	if (!skip) {
+		resetFakeAdb(dir);
 	}
-	for (const name of ["calls.log", "stopped", "no-recording"]) {
-		fs.rmSync(path.join(dir, name), { force: true });
-	}
-	fs.writeFileSync(path.join(dir, "calls.log"), "");
-	fs.writeFileSync(path.join(dir, "size"), "Physical size: 720x1612\n");
 });
 
 after(async () => {

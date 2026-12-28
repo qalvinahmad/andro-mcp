@@ -2,6 +2,8 @@ import path from "node:path";
 import { existsSync } from "node:fs";
 import { execFileSync, spawn, ChildProcess } from "node:child_process";
 
+import { env, logAdbCall } from "./config.js";
+
 const EXEC_TIMEOUT = 30000;
 const MAX_BUFFER_SIZE = 1024 * 1024 * 16;
 
@@ -40,14 +42,18 @@ export const getAdbPath = (): string => {
 	return exeName;
 };
 
-const rawAdb = (args: string[]): Buffer => {
+const rawAdb = (args: string[], timeout = EXEC_TIMEOUT): Buffer => {
+	const started = Date.now();
 	try {
-		return execFileSync(getAdbPath(), args, {
+		const output = execFileSync(getAdbPath(), args, {
 			maxBuffer: MAX_BUFFER_SIZE,
-			timeout: EXEC_TIMEOUT,
+			timeout,
 			stdio: ["pipe", "pipe", "pipe"],
 		});
+		logAdbCall(args, Date.now() - started, true);
+		return output;
 	} catch (error: any) {
+		logAdbCall(args, Date.now() - started, false);
 		if (error.code === "ENOENT") {
 			throw new ActionableError("adb not found. Install Android platform-tools or set ANDROID_HOME.");
 		}
@@ -162,6 +168,7 @@ export class AdbClient {
 	}
 
 	public spawnAdb(deviceId: string, ...args: string[]): ChildProcess {
+		logAdbCall(["-s", deviceId, ...args], 0, true);
 		return spawn(getAdbPath(), ["-s", deviceId, ...args], {
 			stdio: ["ignore", "pipe", "pipe"],
 		});
@@ -170,7 +177,7 @@ export class AdbClient {
 	/** Like shell(), but never throws: for cleanup that must not fail. */
 	public tryShell(deviceId: string, ...args: string[]): void {
 		try {
-			execFileSync(getAdbPath(), ["-s", deviceId, "shell", ...args], { timeout: 5000, stdio: "ignore" });
+			rawAdb(["-s", deviceId, "shell", ...args], 5000);
 		} catch {
 			// the device is gone or the command failed
 		}
@@ -202,9 +209,7 @@ export class AdbClient {
 
 	public getProp(deviceId: string, prop: string): string {
 		try {
-			return execFileSync(getAdbPath(), ["-s", deviceId, "shell", "getprop", prop], {
-				timeout: 5000,
-			}).toString().trim();
+			return rawAdb(["-s", deviceId, "shell", "getprop", prop], 5000).toString().trim();
 		} catch {
 			return "";
 		}
@@ -245,7 +250,7 @@ export class AdbClient {
 
 	/**
 	 * Resolve which device a tool call should target:
-	 * explicit id -> ANDROID_MCP_DEVICE env -> the only online device ->
+	 * explicit id -> ANDRO_MCP_DEVICE env -> the only online device ->
 	 * first physical device (USB/WiFi preferred over emulators).
 	 */
 	public resolveDevice(explicit?: string): string {
@@ -253,7 +258,7 @@ export class AdbClient {
 			return explicit.trim();
 		}
 
-		const envDevice = (process.env.ANDROID_MCP_DEVICE || "").trim();
+		const envDevice = env("DEVICE");
 		if (envDevice !== "") {
 			return envDevice;
 		}

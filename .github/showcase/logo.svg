@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="andro-mcp">
+  <rect width="512" height="512" rx="112" fill="#0f1512"/>
+  <rect x="150" y="76" width="212" height="360" rx="38" fill="none" stroke="#46d38a" stroke-width="22"/>
+  <path d="M226 118h60" stroke="#46d38a" stroke-width="14" stroke-linecap="round"/>
+  <path d="M256 196v62m0 0-56 58m56-58 56 58" fill="none" stroke="#e6efe9" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="256" cy="196" r="24" fill="#46d38a"/>
+  <circle cx="200" cy="316" r="24" fill="#e6efe9"/>
+  <circle cx="312" cy="316" r="24" fill="#e6efe9"/>
+</svg>

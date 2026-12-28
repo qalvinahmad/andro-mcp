@@ -7,9 +7,12 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { AdbClient, ActionableError, textChunks, validatePackageName } from "./adb.js";
+import { env } from "./config.js";
+import { SCREEN_SETS, ScreenTester, dpSize } from "./screens.js";
+import { evaluate, loadChecklist, needsPerson, parsePackageDump, readTicks, renderChecklist, requireItem, writeTick } from "./store.js";
 import { UiInspector, ElementSelector, elementCenter } from "./ui.js";
 
-const SERVER_VERSION = "1.0.1";
+export const SERVER_VERSION = "1.1.0";
 const ALLOWED_SCREENSHOT_EXTENSIONS = [".png"];
 const ALLOWED_RECORDING_EXTENSIONS = [".mp4"];
 const MAX_RECORDING_SECONDS = 180; // hard limit of android screenrecord
@@ -69,12 +72,13 @@ export interface AndroidMcpServer {
 
 export const createServer = (): AndroidMcpServer => {
 	const server = new McpServer({
-		name: "android-mcp",
+		name: "andro-mcp",
 		version: SERVER_VERSION,
 	});
 
 	const adb = new AdbClient();
 	const ui = new UiInspector(adb);
+	const screens = new ScreenTester(adb, ui);
 	const activeRecordings = new Map<string, ActiveRecording>();
 	const startingRecordings = new Set<string>();
 
@@ -121,7 +125,7 @@ export const createServer = (): AndroidMcpServer => {
 		.string()
 		.optional()
 		.describe(
-			"Device id (serial or host:port). Optional -- when omitted, uses ANDROID_MCP_DEVICE env or auto-selects the connected device (physical devices preferred over emulators)."
+			"Device id (serial or host:port). Optional -- when omitted, uses ANDRO_MCP_DEVICE env or auto-selects the connected device (physical devices preferred over emulators)."
 		);
 
 	const selectorParams: ZodShape = {
@@ -643,10 +647,10 @@ export const createServer = (): AndroidMcpServer => {
 		},
 		{},
 		async ({ device, url }) => {
-			const allowUnsafe = process.env.ANDROID_MCP_ALLOW_UNSAFE_URLS === "1";
+			const allowUnsafe = env("ALLOW_UNSAFE_URLS") === "1";
 			if (!allowUnsafe && !url.startsWith("http://") && !url.startsWith("https://")) {
 				throw new ActionableError(
-					"Only http:// and https:// URLs are allowed. Set ANDROID_MCP_ALLOW_UNSAFE_URLS=1 to allow other schemes (e.g. deep links)."
+					"Only http:// and https:// URLs are allowed. Set ANDRO_MCP_ALLOW_UNSAFE_URLS=1 to allow other schemes (e.g. deep links)."
 				);
 			}
 			const id = adb.resolveDevice(device);
@@ -864,7 +868,162 @@ export const createServer = (): AndroidMcpServer => {
 		}
 	);
 
+	// ------------------------------------------------------------------
+	// Screen sizes
+	// ------------------------------------------------------------------
+
+	const screenSet = z.enum(["phones", "tablets", "chromebooks"]);
+
+	tool(
+		"android_list_screen_profiles",
+		"List Screen Profiles",
+		"List the screens android_test_screens can try: 20 phones, 20 tablets and 20 Chromebooks, each with size, density and size in dp.",
+		{ set: screenSet.optional().describe("Only this set. Defaults to all three.") },
+		{ readOnlyHint: true },
+		async ({ set }) => {
+			const sets = set ? [set as keyof typeof SCREEN_SETS] : (Object.keys(SCREEN_SETS) as Array<keyof typeof SCREEN_SETS>);
+			const listed = Object.fromEntries(
+				sets.map(name => [
+					name,
+					SCREEN_SETS[name].map((p, i) => `${i + 1}. ${p.width}x${p.height} at ${p.dpi}dpi (${dpSize(p)}): ${p.note}`),
+				])
+			);
+			return JSON.stringify(listed, null, 2);
+		}
+	);
+
+	tool(
+		"android_test_screens",
+		"Test Screen Sizes",
+		"Show the current screen of the app on 20 different screens and report layout problems on each: content cut off at the edge, touch targets under 48dp, Flutter overflows, and the app closing. " +
+			"Tests 20 phone screens by default; set 'tablets' or 'chromebooks' for those. Open the screen to test first. " +
+			"The device's own screen changes size while this runs (about 3 seconds per screen) and is put back at the end. Screenshots are saved to saveDir; look at the ones with issues.",
+		{
+			device: deviceParam,
+			set: screenSet.optional().describe("Which 20 screens to try. Defaults to 'phones'."),
+			packageName: z.string().optional().describe("App under test. When given, it is reopened if a size change closes it, and that is reported."),
+			saveDir: z.string().optional().describe("Absolute path of a folder for the screenshots. Defaults to a new folder in the temp directory."),
+			offset: z.coerce.number().int().min(0).max(19).optional().describe("Skip this many screens of the set. Defaults to 0."),
+			limit: z.coerce.number().int().min(1).max(20).optional().describe("Try at most this many screens. Defaults to 20. Use 5 to 10 if your client times out."),
+			settle: z.coerce.number().min(300).max(10000).optional().describe("Milliseconds to wait after each size change. Defaults to 1200."),
+		},
+		{},
+		async ({ device, set, packageName, saveDir, offset, limit, settle }) => {
+			const id = adb.resolveDevice(device);
+			if (packageName) {
+				validatePackageName(packageName);
+			}
+			if (saveDir && !path.isAbsolute(saveDir)) {
+				throw new ActionableError(`saveDir must be absolute, got "${saveDir}"`);
+			}
+			const chosen = (set ?? "phones") as keyof typeof SCREEN_SETS;
+			const folder = saveDir ?? fs.mkdtempSync(path.join(os.tmpdir(), "andro-mcp-screens-"));
+			const { physical, results } = await screens.run(id, {
+				set: chosen,
+				saveDir: folder,
+				packageName,
+				offset: offset ?? 0,
+				limit: limit ?? 20,
+				settleMs: settle ?? 1200,
+			});
+			const withIssues = results.filter(r => r.issues.length > 0).length;
+			return JSON.stringify(
+				{
+					device: id,
+					deviceScreen: physical,
+					set: chosen,
+					tested: results.length,
+					withIssues,
+					screenshots: folder,
+					note: "The device is back at its own screen size. 'scaled' screens were made smaller with their density, which keeps the layout the same.",
+					results,
+				},
+				null,
+				2
+			);
+		}
+	);
+
+	tool(
+		"android_reset_screen",
+		"Reset Screen Size",
+		"Put the device back at its own screen size and density. Use it if a screen test was interrupted and the screen looks wrong.",
+		{ device: deviceParam },
+		{ idempotentHint: true },
+		async ({ device }) => {
+			const id = adb.resolveDevice(device);
+			screens.reset(id);
+			return `Screen size and density of ${id} are back at the device's own.`;
+		}
+	);
+
+	// ------------------------------------------------------------------
+	// Google Play
+	// ------------------------------------------------------------------
+
+	const readPackage = (id: string, packageName: string) => {
+		validatePackageName(packageName);
+		const info = parsePackageDump(adb.shell(id, "dumpsys", "package", packageName), packageName);
+		if (!info) {
+			throw new ActionableError(`"${packageName}" is not installed on ${id}. Install the release build first.`);
+		}
+		return info;
+	};
+
+	tool(
+		"android_store_checklist",
+		"Google Play Checklist",
+		"Check an installed app against a Google Play release checklist: target API level, release build, sensitive permissions that need a declaration, privacy, content, ads, payments, store listing and developer account. " +
+			"Items that can be read from the device are checked; the others stay open until the developer confirms them. Looks for a newer checklist once a week. " +
+			"It prepares a release and does not replace Google's review.",
+		{
+			device: deviceParam,
+			packageName: z.string().describe("Package name of the installed app"),
+		},
+		{ readOnlyHint: true },
+		async ({ device, packageName }) => {
+			const id = adb.resolveDevice(device);
+			const info = readPackage(id, packageName);
+			const loaded = await loadChecklist();
+			const results = evaluate(loaded.checklist, info, readTicks(packageName));
+			return renderChecklist(packageName, info, loaded, results);
+		}
+	);
+
+	tool(
+		"android_store_checklist_tick",
+		"Tick Checklist Item",
+		"Tick or untick one item of the Google Play checklist that needs the developer. Ask the developer first and put their answer in the note: never tick an item on your own judgment. Items checked on the device cannot be ticked.",
+		{
+			device: deviceParam,
+			packageName: z.string().describe("Package name of the app"),
+			id: z.string().describe("Item id from android_store_checklist, e.g. 'privacy-policy'"),
+			done: z.boolean().describe("true to tick, false to untick"),
+			note: z.string().max(500).optional().describe("What the developer confirmed, e.g. the privacy policy URL. Required when ticking."),
+		},
+		{},
+		async ({ device, packageName, id: itemId, done, note }) => {
+			const id = adb.resolveDevice(device);
+			const info = readPackage(id, packageName);
+			const { checklist } = await loadChecklist();
+			const item = requireItem(checklist, itemId);
+			if (!needsPerson(item, info)) {
+				throw new ActionableError(`"${itemId}" is checked on the device and cannot be ticked. Fix the app and run android_store_checklist again.`);
+			}
+			if (!done) {
+				writeTick(packageName, itemId, null);
+				return `Unticked ${itemId}.`;
+			}
+			if (!note || note.trim().length < 3) {
+				throw new ActionableError("A note with what the developer confirmed is required to tick an item.");
+			}
+			writeTick(packageName, itemId, { note: note.trim(), at: new Date().toISOString(), version: checklist.version });
+			return `Ticked ${itemId}: ${item.title}.`;
+		}
+	);
+
 	const cleanup = (): void => {
+		screens.restoreAll();
 		for (const [id, recording] of activeRecordings) {
 			adb.tryShell(id, "kill", "-2", `${recording.pid}`);
 			recording.process.kill("SIGKILL");

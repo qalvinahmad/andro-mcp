@@ -1,10 +1,18 @@
-# android-mcp
+<p align="center"><img src=".github/showcase/logo.png" width="112" alt="andro-mcp logo"></p>
+
+# andro-mcp
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-green.svg)](https://nodejs.org)
 [![MCP](https://img.shields.io/badge/protocol-Model%20Context%20Protocol-8A2BE2)](https://modelcontextprotocol.io)
 
 An MCP (Model Context Protocol) server that gives AI agents full control of Android devices and emulators through plain ADB — no companion APK, no extra daemon, no telemetry.
+
+It also tests a screen of your app on 20 phones, 20 tablets and 20 Chromebooks, and checks the app against a Google Play release checklist.
+
+![An agent uses andro-mcp while the adb log shows each command](.github/showcase/demo.gif)
+
+> Formerly `android-mcp`. The tools keep their `android_` names, and the old `ANDROID_MCP_*` variables still work.
 
 With this server, agents like Claude Code, Claude Desktop, or Cursor can **see** the screen (screenshots + UI hierarchy) and **act** on it (tap, swipe, type, launch apps, read logs, record video) on any device that `adb` can reach.
 
@@ -13,6 +21,14 @@ You: "Open Settings, turn on dark mode, and show me a screenshot"
 Agent: launches the app, navigates by reading the UI hierarchy,
        taps the right elements, and returns a screenshot — hands-free.
 ```
+
+## What it looks like
+
+| Every adb command, as it runs | 20 screens in one call | Google Play checklist |
+|---|---|---|
+| ![andro-mcp log](.github/showcase/adb-log.png) | ![Screen test](.github/showcase/screen-test.png) | ![Store checklist](.github/showcase/store-checklist.png) |
+
+The pictures and the demo show real output of andro-mcp, drawn in a macOS-style window. They were made with a simulated device, so they are not photos of a Mac or a phone.
 
 ## Why another Android MCP?
 
@@ -26,7 +42,7 @@ This project merges the best ideas of two excellent servers into one dependency-
 Differences by design:
 
 - **ADB only.** No uiautomator2 server APK on the device, no `mobilecli` binary on the host.
-- **Zero telemetry.** Nothing is phoned home, ever.
+- **Zero telemetry.** Nothing about you, your apps or your devices leaves the computer. The only request andro-mcp makes by itself is a download of its own checklist file from this repository, at most once a week ([details](#google-play-checklist)).
 - **Android-first.** No iOS code paths to carry around.
 - **Agent-friendly errors.** Failures return actionable messages that tell the agent what to try next.
 
@@ -39,8 +55,8 @@ Differences by design:
 ## Installation
 
 ```bash
-git clone https://github.com/qalvinahmad/android-mcp.git
-cd android-mcp
+git clone https://github.com/qalvinahmad/android-mcp.git andro-mcp
+cd andro-mcp
 npm install
 npm run build
 ```
@@ -48,7 +64,7 @@ npm run build
 ### Claude Code
 
 ```bash
-claude mcp add android -- node /path/to/android-mcp/dist/index.js
+claude mcp add android -- node /path/to/andro-mcp/dist/index.js
 ```
 
 ### Claude Desktop
@@ -60,7 +76,7 @@ Add to `claude_desktop_config.json`:
   "mcpServers": {
     "android": {
       "command": "node",
-      "args": ["/path/to/android-mcp/dist/index.js"]
+      "args": ["/path/to/andro-mcp/dist/index.js"]
     }
   }
 }
@@ -68,27 +84,30 @@ Add to `claude_desktop_config.json`:
 
 ### Cursor / other MCP clients
 
-Any client that speaks MCP over stdio works the same way: run `node /path/to/android-mcp/dist/index.js` as the server command.
+Any client that speaks MCP over stdio works the same way: run `node /path/to/andro-mcp/dist/index.js` as the server command.
 
 ### Environment variables (all optional)
 
 | Variable | Purpose |
 |---|---|
-| `ANDROID_MCP_DEVICE` | Default device id used when a tool call omits `device` |
-| `ANDROID_MCP_ALLOW_UNSAFE_URLS` | Set to `1` to allow non-http(s) URLs (e.g. deep links) in `android_open_url` |
+| `ANDRO_MCP_DEVICE` | Default device id used when a tool call omits `device` |
+| `ANDRO_MCP_ALLOW_UNSAFE_URLS` | Set to `1` to allow non-http(s) URLs (e.g. deep links) in `android_open_url` |
+| `ANDRO_MCP_LOG` | Set to `0` to stop writing the adb log |
+| `ANDRO_MCP_OFFLINE` | Set to `1` to never look for a newer checklist |
+| `ANDRO_MCP_HOME` | Folder for the adb log, the checklist and ticked items. Default `~/.andro-mcp` |
 | `ANDROID_HOME` | Android SDK location, used to locate `adb` |
 
 ## Device selection
 
 Every tool accepts an optional `device` parameter. When omitted, the server resolves the target in this order:
 
-1. `ANDROID_MCP_DEVICE` environment variable
+1. `ANDRO_MCP_DEVICE` environment variable
 2. The only online device, if exactly one is connected
 3. The first **physical** device (USB or WiFi preferred over emulators)
 
 `android_list_devices` also auto-connects wireless-debugging peers advertised via mDNS (`adb mdns services`) when the device list is empty — devices on the same network appear without any manual `adb connect`.
 
-## Capabilities — 26 tools
+## Capabilities — 31 tools
 
 ### Device management
 
@@ -141,6 +160,21 @@ Every tool accepts an optional `device` parameter. When omitted, the server reso
 | `android_stop_recording` | Stop recording, pull the `.mp4` to this computer. | `saveTo?` |
 | `android_logcat` | Read recent logs with buffer selection (`main`/`system`/`crash`/`events`/`all`) and substring filter. Great for debugging Flutter/React Native crashes. | `lines?`, `buffer?`, `filter?` |
 
+### Screen sizes
+
+| Tool | Description | Key parameters |
+|---|---|---|
+| `android_test_screens` | Show the current screen of the app on 20 screens and report layout problems on each. | `set?`, `packageName?`, `saveDir?`, `offset?`, `limit?` |
+| `android_list_screen_profiles` | List the 60 screens with size, density and size in dp. | `set?` |
+| `android_reset_screen` | Put the device back at its own size and density. | `device?` |
+
+### Google Play
+
+| Tool | Description | Key parameters |
+|---|---|---|
+| `android_store_checklist` | Check an installed app against the release checklist. | `packageName` |
+| `android_store_checklist_tick` | Tick an item the developer has confirmed. | `packageName`, `id`, `done`, `note` |
+
 ### Element selectors
 
 `android_tap_element` and `android_wait_for_element` accept any combination of:
@@ -153,6 +187,57 @@ Every tool accepts an optional `device` parameter. When omitted, the server reso
 | `contentDesc` | Substring of accessibility label, case-insensitive |
 | `className` | Full class (`android.widget.Button`) or suffix (`Button`) |
 
+## Test on 20 phones, 20 tablets and 20 Chromebooks
+
+Open the screen you want to check, then ask the agent to test it. `android_test_screens` gives the connected device the size and density of each screen in turn, and for each one saves a screenshot and reports:
+
+- text or buttons cut off at the edge of the screen
+- touch targets smaller than 48dp
+- Flutter layout overflows from the log
+- the app closing when the size changes
+
+| Set | Screens |
+|---|---|
+| `phones` (default) | 20 phone screens from 320dp to 448dp wide, 16:9 to 22:9, including the cover screen of a foldable |
+| `tablets` | 20 tablet screens from 600dp wide, 4:3 to 16:10, portrait and landscape, including the inner screen of a foldable |
+| `chromebooks` | 20 laptop screens from 1280x720 to 4K, 16:9, 16:10 and 3:2 |
+
+The screens are sizes and densities found on real devices. They are not copies of one model each: a layout depends on the size in dp and the shape, and those are what the sets vary. `android_list_screen_profiles` shows all 60.
+
+What to know before you run it:
+
+- **The phone's own screen changes while the test runs**, about 3 seconds per screen, and returns to its size at the end, also when the client disconnects. If it ever stays wrong, call `android_reset_screen` or run `adb shell wm size reset; adb shell wm density reset`.
+- Android accepts at most twice the real screen in each direction. Larger screens are scaled down together with their density, so the size in dp and the layout stay the same. The report marks them `scaled`.
+- It changes the size of the screen, not the device: a Chromebook's keyboard, mouse and windows are not simulated. Use a real device or emulator for those.
+- Some MCP clients stop a tool after a minute. Use `limit` and `offset` to test in parts.
+
+## Google Play checklist
+
+`android_store_checklist` goes through 40 points that Google Play asks of an app, grouped as technical requirements, privacy and data, permissions that need a declaration, content and behaviour, and store listing and account.
+
+- Points that can be read from the installed app are checked: the target API level, release build, and each sensitive permission the app requests.
+- The other points stay open until the developer confirms them, for example that the privacy policy is linked or that the Data safety form is correct. The agent ticks one with `android_store_checklist_tick` and must give the developer's answer as a note. Ticks are saved per app in `~/.andro-mcp/store`.
+- Every open or failed point links to Google's own page.
+
+Keeping it current:
+
+- The checklist is the file [`checklist/play-store.json`](checklist/play-store.json), dated by its last edit. Once a week andro-mcp downloads that file from this repository and uses it if it is newer. The request carries nothing about you or your app, and `ANDRO_MCP_OFFLINE=1` turns it off.
+- A downloaded checklist is used only if every field has the expected shape and every link goes to Google.
+- When the checklist changes, points ticked before are shown as "confirm again".
+- A checklist older than 120 days says so in its output.
+
+The checklist helps you prepare a release. It is not legal advice and it does not replace Google's review: Google Play changes its policies several times a year and decides for itself. Read the linked page before you rely on a point.
+
+## Watch adb in real time
+
+Every adb command the server runs is written to `~/.andro-mcp/adb.log` with its time, result and duration. To follow it while an agent works, run this in a second terminal:
+
+```bash
+node /path/to/andro-mcp/dist/index.js log
+```
+
+Typed text is hidden in the log, because it may be a password. `ANDRO_MCP_LOG=0` turns the log off.
+
 ## Usage examples
 
 Prompts you can give an agent once the server is connected:
@@ -163,12 +248,15 @@ Prompts you can give an agent once the server is connected:
 - *"Fill in the login form: tap the field with resource id `email`, type `user@example.com`, then tap the Login button."*
 - *"Record the screen while you walk through the onboarding flow, then save the video to my desktop."*
 - *"My Flutter app crashed — read the crash buffer and tell me why."*
+- *"Open the checkout screen and test it on the 20 phone screens. Show me the screenshots with problems."*
+- *"Test this screen on tablets and Chromebooks too."*
+- *"Run the Google Play checklist for com.example.shop and tell me what is left to do."*
 
 ## How it works (spec)
 
 ```
 ┌──────────────┐   stdio (JSON-RPC / MCP)   ┌─────────────┐   adb CLI   ┌─────────────┐
-│  MCP client   │ ◄────────────────────────► │ android-mcp │ ◄─────────► │   device /  │
+│  MCP client   │ ◄────────────────────────► │  andro-mcp  │ ◄─────────► │   device /  │
 │ (Claude, ...) │                            │  (Node.js)  │             │   emulator  │
 └──────────────┘                            └─────────────┘             └─────────────┘
 ```
@@ -181,16 +269,23 @@ Prompts you can give an agent once the server is connected:
 - **Foreground app detection:** `dumpsys activity activities` (`ResumedActivity`, covering both pre- and post-Android-13 formats) with `dumpsys window` (`mFocusedApp`) as fallback.
 - **Screen size and orientation:** read as the screen is turned now, so swipes stay on screen in landscape.
 - **Errors:** every failure is returned with `isError`, with a message that says what to try next.
+- **Screen tests:** `wm size` and `wm density`, with the earlier values put back afterwards.
+- **Checklist:** `dumpsys package` for the target API level, build flags and requested permissions.
 - **Safety rails:** package names validated against `[a-zA-Z0-9_.]`, output paths must be absolute with allowed extensions, URLs restricted to http(s) unless explicitly overridden.
 
 ### Project layout
 
 ```
 src/
-├── index.ts    entry point — stdio transport
-├── server.ts   MCP server + 26 tool registrations
+├── index.ts    entry point — stdio transport, `log` command
+├── server.ts   MCP server + 31 tool registrations
 ├── adb.ts      adb discovery/execution, device resolution, WiFi + mDNS connect
-└── ui.ts       uiautomator dump parsing, selector matching, wait-for-element
+├── ui.ts       uiautomator dump parsing, selector matching, wait-for-element
+├── screens.ts  the 60 screens, the screen test and its layout checks
+├── store.ts    Google Play checklist: loading, checks and ticks
+└── config.ts   environment variables, home folder, adb log
+checklist/
+└── play-store.json   the checklist itself
 ```
 
 ## Development
@@ -205,6 +300,7 @@ npm test           # build, then run the tests against a fake adb (no device nee
 
 | Symptom | Fix |
 |---|---|
+| Screen looks stretched or tiny after a test | Call `android_reset_screen`, or run `adb shell wm size reset` and `adb shell wm density reset`. |
 | `adb not found` | Install Android platform-tools and/or set `ANDROID_HOME`. |
 | `No Android devices connected` | Enable USB debugging (or wireless debugging), accept the RSA prompt on the device, check `adb devices`. |
 | Screenshot is black | The screen is off — send `android_press_key` with `WAKEUP` first. |
@@ -220,6 +316,10 @@ Issues and pull requests are welcome. Keep changes small and focused:
 2. `npm test` must pass.
 3. Verify against a real device or emulator where possible (MCP Inspector makes this easy).
 4. Describe the behavior change in the PR.
+
+## Trademarks
+
+Android, Google Play and Chromebook are trademarks of Google LLC. andro-mcp is an independent project and is not affiliated with or endorsed by Google.
 
 ## License
 

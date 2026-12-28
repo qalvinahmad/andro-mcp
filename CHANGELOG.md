@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+
+- Renamed to **andro-mcp**. The tools keep their `android_` names. `ANDRO_MCP_*` variables replace `ANDROID_MCP_*`, which still work.
+- `android_test_screens`: shows the current screen on 20 phones (default), 20 tablets or 20 Chromebooks and reports content cut off at the edge, touch targets under 48dp, Flutter overflows and the app closing. The device gets its own size back afterwards, also when the client disconnects.
+- `android_list_screen_profiles` lists the 60 screens, and `android_reset_screen` puts the device back at its own size.
+- `android_store_checklist`: 40 points Google Play asks of an app. The target API level, release build and sensitive permissions are checked on the device; the developer confirms the rest.
+- `android_store_checklist_tick` ticks a point with the developer's answer as a note. Ticks are asked again when the checklist changes.
+- The checklist is looked up in this repository once a week, so it can change without a new version. `ANDRO_MCP_OFFLINE=1` turns that off.
+- `andro-mcp log` shows every adb command as it runs. Typed text is hidden.
+- Logo, demo and pictures in the README.
+
 ## 1.0.1
 
 - Update `@modelcontextprotocol/sdk` to 1.32 and `zod` to 4, which clears every `npm audit` finding.

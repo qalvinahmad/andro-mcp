@@ -1,0 +1,358 @@
+{
+  "version": "2026-12-28",
+  "note": "Written from the Google Play Developer Program Policy and the Android developer documentation. The target API level and 16 KB items were read from developer.android.com on 28 December 2026. The other items and their links were written from the policies as known in mid-2026 and were not re-read on that date. Policies change: open the source of an item before you rely on it.",
+  "targetSdk": {
+    "required": 36,
+    "existingApps": 35,
+    "since": "2026-08-31"
+  },
+  "items": [
+    {
+      "id": "target-sdk",
+      "category": "Technical requirements",
+      "title": "Targets the API level Google Play requires",
+      "how": "New apps and updates must target Android 16 (API level 36) since 31 August 2026; Wear OS and Android Automotive OS apps API 35, Android TV and Android XR apps API 34. Apps that are already published must target API 35 to stay visible to new users on newer devices.",
+      "source": "https://developer.android.com/google/play/requirements/target-sdk",
+      "auto": "target-sdk"
+    },
+    {
+      "id": "not-debuggable",
+      "category": "Technical requirements",
+      "title": "Release build, not debuggable",
+      "how": "Google Play rejects APKs and bundles with android:debuggable=\"true\". Install the release build before running this checklist.",
+      "source": "https://developer.android.com/studio/publish/preparing",
+      "auto": "not-debuggable"
+    },
+    {
+      "id": "not-test-only",
+      "category": "Technical requirements",
+      "title": "Not a test-only build",
+      "how": "Builds started from Android Studio carry android:testOnly and cannot be published.",
+      "source": "https://developer.android.com/studio/publish/preparing",
+      "auto": "not-test-only"
+    },
+    {
+      "id": "page-size-16kb",
+      "category": "Technical requirements",
+      "title": "Native code supports 16 KB memory pages",
+      "how": "Apps that target Android 15 (API level 35) or higher must support 16 KB page sizes on 64-bit devices. From 1 February 2027 updates without it cannot be released. Only matters if the app or one of its SDKs ships .so files: rebuild with a current NDK and check the alignment of every library.",
+      "source": "https://developer.android.com/guide/practices/page-sizes"
+    },
+    {
+      "id": "app-bundle",
+      "category": "Technical requirements",
+      "title": "Uploaded as an Android App Bundle with Play App Signing",
+      "how": "New apps are published as .aab and signed by Play App Signing. Keep the upload key safe and out of the repository.",
+      "source": "https://developer.android.com/guide/app-bundle"
+    },
+    {
+      "id": "stable",
+      "category": "Technical requirements",
+      "title": "No crashes or freezes in the main flows",
+      "how": "Play measures crash and ANR rates and limits the visibility of apps above its thresholds. Run the main flows, then read android_logcat with buffer \"crash\".",
+      "source": "https://developer.android.com/topic/performance/vitals"
+    },
+    {
+      "id": "large-screens",
+      "category": "Technical requirements",
+      "title": "Usable on tablets, foldables and Chromebooks",
+      "how": "Nothing cut off, no layout stuck in portrait without need, touch targets of at least 48dp. Run android_test_screens with the tablets and chromebooks sets.",
+      "source": "https://developer.android.com/docs/quality-guidelines/large-screen-app-quality"
+    },
+    {
+      "id": "privacy-policy",
+      "category": "Privacy and data",
+      "title": "Privacy policy linked in Play Console and inside the app",
+      "how": "Required for every app. It must be a public page (not a PDF), name the app or developer, and say which data is collected, why, how it is shared and how users ask for deletion.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/10144311"
+    },
+    {
+      "id": "data-safety",
+      "category": "Privacy and data",
+      "title": "Data safety form matches what the app and its SDKs really do",
+      "how": "Fill in the form in Play Console for all data collected or shared, including by third-party SDKs such as ads and analytics. Update it whenever that changes.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/10787469"
+    },
+    {
+      "id": "prominent-disclosure",
+      "category": "Privacy and data",
+      "title": "Asks consent before collecting personal or sensitive data",
+      "how": "When the use of data is not obvious, show a disclosure inside the app, before the permission dialog, that says which data is used and why, and wait for the user to agree.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/10144311"
+    },
+    {
+      "id": "account-deletion",
+      "category": "Privacy and data",
+      "title": "Users can delete their account and its data",
+      "how": "If the app lets users create an account: offer deletion inside the app and through a web link that works without the app, and enter that link in Play Console.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/13327111"
+    },
+    {
+      "id": "minimal-permissions",
+      "category": "Privacy and data",
+      "title": "Requests only the permissions its features need",
+      "how": "Remove every permission that no visible feature uses, also those added by SDKs. Ask at the moment the feature is used.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/9888170"
+    },
+    {
+      "id": "perm-sms-call-log",
+      "category": "Permissions that need a declaration",
+      "title": "SMS and call log permissions",
+      "how": "Only allowed for apps whose core feature needs them, such as the default SMS or phone app. Submit the permissions declaration in Play Console, or remove them.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/10208820",
+      "auto": "permission-group",
+      "permissions": [
+        "android.permission.READ_SMS",
+        "android.permission.SEND_SMS",
+        "android.permission.RECEIVE_SMS",
+        "android.permission.RECEIVE_MMS",
+        "android.permission.RECEIVE_WAP_PUSH",
+        "android.permission.READ_CALL_LOG",
+        "android.permission.WRITE_CALL_LOG",
+        "android.permission.PROCESS_OUTGOING_CALLS"
+      ]
+    },
+    {
+      "id": "perm-all-files",
+      "category": "Permissions that need a declaration",
+      "title": "All files access (MANAGE_EXTERNAL_STORAGE)",
+      "how": "Only for apps such as file managers, backup and antivirus. Submit the declaration, or use the media store or the system file picker instead.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/10467955",
+      "auto": "permission-group",
+      "permissions": [
+        "android.permission.MANAGE_EXTERNAL_STORAGE"
+      ]
+    },
+    {
+      "id": "perm-background-location",
+      "category": "Permissions that need a declaration",
+      "title": "Location in the background",
+      "how": "Needs a core feature that clearly benefits the user, a prominent disclosure, and approval through the declaration form.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/9799150",
+      "auto": "permission-group",
+      "permissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION"
+      ]
+    },
+    {
+      "id": "perm-photo-video",
+      "category": "Permissions that need a declaration",
+      "title": "Broad access to photos and videos",
+      "how": "Only for apps whose core feature needs ongoing access to the gallery. For picking a picture now and then, use the Android photo picker and remove the permissions.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/14115180",
+      "auto": "permission-group",
+      "permissions": [
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO"
+      ]
+    },
+    {
+      "id": "perm-query-all-packages",
+      "category": "Permissions that need a declaration",
+      "title": "List of installed apps (QUERY_ALL_PACKAGES)",
+      "how": "Only when the core feature must know every installed app. Otherwise declare the packages you need in <queries>.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/10158779",
+      "auto": "permission-group",
+      "permissions": [
+        "android.permission.QUERY_ALL_PACKAGES"
+      ]
+    },
+    {
+      "id": "perm-install-packages",
+      "category": "Permissions that need a declaration",
+      "title": "Installing other apps (REQUEST_INSTALL_PACKAGES)",
+      "how": "Only when installing packages is a core feature the user asks for. The app must not update itself or download code outside Google Play.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/12085295",
+      "auto": "permission-group",
+      "permissions": [
+        "android.permission.REQUEST_INSTALL_PACKAGES"
+      ]
+    },
+    {
+      "id": "perm-exact-alarm",
+      "category": "Permissions that need a declaration",
+      "title": "Exact alarms",
+      "how": "USE_EXACT_ALARM is only for alarm, timer and calendar apps. Others should use inexact alarms or ask the user for SCHEDULE_EXACT_ALARM.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/13161072",
+      "auto": "permission-group",
+      "permissions": [
+        "android.permission.USE_EXACT_ALARM",
+        "android.permission.SCHEDULE_EXACT_ALARM"
+      ]
+    },
+    {
+      "id": "perm-full-screen-intent",
+      "category": "Permissions that need a declaration",
+      "title": "Full-screen notifications (USE_FULL_SCREEN_INTENT)",
+      "how": "Only for calls and alarms. Declare it in Play Console or remove it.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/13392821",
+      "auto": "permission-group",
+      "permissions": [
+        "android.permission.USE_FULL_SCREEN_INTENT"
+      ]
+    },
+    {
+      "id": "perm-foreground-service",
+      "category": "Permissions that need a declaration",
+      "title": "Foreground services",
+      "how": "Each foreground service needs a type in the manifest and, in Play Console, a declaration with a short video of the feature.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/13392821",
+      "auto": "permission-group",
+      "permissions": [
+        "android.permission.FOREGROUND_SERVICE"
+      ]
+    },
+    {
+      "id": "perm-accessibility",
+      "category": "Permissions that need a declaration",
+      "title": "Accessibility service",
+      "how": "Declare the use in Play Console. It must help people with disabilities, or be disclosed prominently and never used to change settings or act without consent.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/10964491",
+      "auto": "permission-group",
+      "permissions": [
+        "android.permission.BIND_ACCESSIBILITY_SERVICE"
+      ]
+    },
+    {
+      "id": "perm-overlay",
+      "category": "Permissions that need a declaration",
+      "title": "Drawing over other apps (SYSTEM_ALERT_WINDOW)",
+      "how": "Must not cover other apps to mislead users or show ads outside the app.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/9888379",
+      "auto": "permission-group",
+      "permissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    {
+      "id": "perm-ad-id",
+      "category": "Permissions that need a declaration",
+      "title": "Advertising ID",
+      "how": "Declare the use of the advertising ID in Play Console, and never link it to device identifiers or personal data without consent.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/6048248",
+      "auto": "permission-group",
+      "permissions": [
+        "com.google.android.gms.permission.AD_ID"
+      ]
+    },
+    {
+      "id": "perm-health",
+      "category": "Permissions that need a declaration",
+      "title": "Health Connect and body sensors",
+      "how": "Complete the health apps declaration and request only the data types the app uses.",
+      "source": "https://play.google/developer-content-policy/",
+      "auto": "permission-group",
+      "permissions": [
+        "android.permission.BODY_SENSORS",
+        "android.permission.BODY_SENSORS_BACKGROUND",
+        "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_STEPS"
+      ]
+    },
+    {
+      "id": "no-deception",
+      "category": "Content and behaviour",
+      "title": "No deceptive behaviour or false claims",
+      "how": "The app does what the listing says. No hidden features, no fake warnings, no claims that cannot be proven such as medical results, and no impersonation of another app, brand or authority.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/9888077"
+    },
+    {
+      "id": "no-abuse",
+      "category": "Content and behaviour",
+      "title": "No device or network abuse, no malware",
+      "how": "Does not interfere with other apps or the system, does not download or run code from outside Google Play, does not root the device, hide its icon, or collect data in secret.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/9888379"
+    },
+    {
+      "id": "restricted-content",
+      "category": "Content and behaviour",
+      "title": "No restricted content",
+      "how": "No sexual content, hate speech, harassment, dangerous products, illegal activity or shocking violence. Gambling, financial and health features follow their own policies.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/9878810"
+    },
+    {
+      "id": "intellectual-property",
+      "category": "Content and behaviour",
+      "title": "Owns or has licensed everything it shows",
+      "how": "Names, logos, images, music, fonts and code are your own or used with permission. No copies of other apps.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/9888072"
+    },
+    {
+      "id": "ugc",
+      "category": "Content and behaviour",
+      "title": "User-generated and AI-generated content is moderated",
+      "how": "If users can post content or the app generates content with AI: terms of use, a way to report and block inside the app, and moderation that acts on reports.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/9876937"
+    },
+    {
+      "id": "families",
+      "category": "Content and behaviour",
+      "title": "Target audience and Families policy",
+      "how": "Set the target age groups in Play Console. If children are among them: Families policy, only certified ad SDKs, no personal data from children without consent of a parent.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/9893335"
+    },
+    {
+      "id": "ads",
+      "category": "Content and behaviour",
+      "title": "Ads are declared and do not disrupt",
+      "how": "Answer \"Contains ads\" truthfully. No ads outside the app, no ads that look like system messages, no full-screen ads that appear without warning or cannot be closed.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/9857753"
+    },
+    {
+      "id": "payments",
+      "category": "Content and behaviour",
+      "title": "Digital goods use Google Play Billing where required",
+      "how": "Sales of digital content and subscriptions inside the app follow the Payments policy, including the exceptions and programmes for your region. Prices and renewal terms are shown before purchase.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/9858738"
+    },
+    {
+      "id": "spam-min-functionality",
+      "category": "Content and behaviour",
+      "title": "Offers real, lasting functionality",
+      "how": "Not a wrapper around a website without added value, not a copy of another listing, does not crash or stop at a blank screen.",
+      "source": "https://play.google/developer-content-policy/"
+    },
+    {
+      "id": "listing-metadata",
+      "category": "Store listing and account",
+      "title": "Title, description and pictures are accurate",
+      "how": "No keywords repeated to rank higher, no \"best\" or \"#1\", no prices or reviews of users in the text, screenshots show the real app.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/9898842"
+    },
+    {
+      "id": "content-rating",
+      "category": "Store listing and account",
+      "title": "Content rating questionnaire completed",
+      "how": "Answer truthfully. A wrong rating can lead to removal.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/9859655"
+    },
+    {
+      "id": "declarations",
+      "category": "Store listing and account",
+      "title": "App content declarations completed",
+      "how": "Play Console > App content: privacy policy, ads, app access, target audience, data safety, and news, health, financial or government declarations where they apply.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/9859455"
+    },
+    {
+      "id": "app-access",
+      "category": "Store listing and account",
+      "title": "Reviewers can reach every part of the app",
+      "how": "If features sit behind a login, a paywall or a region: give working test credentials or instructions under App access.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/9859455"
+    },
+    {
+      "id": "developer-account",
+      "category": "Store listing and account",
+      "title": "Developer account is verified and has done the required testing",
+      "how": "Identity and contact details verified. Personal accounts created after November 2023 run a closed test with the required number of testers before they can publish to production.",
+      "source": "https://support.google.com/googleplay/android-developer/answer/14151465"
+    },
+    {
+      "id": "sdk-versions",
+      "category": "Store listing and account",
+      "title": "No outdated or reported SDK versions",
+      "how": "Check Google Play SDK Index for every SDK in the app. You are responsible for what they collect.",
+      "source": "https://play.google.com/sdks"
+    }
+  ]
+}

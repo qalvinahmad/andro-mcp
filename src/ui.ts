@@ -122,7 +122,9 @@ export class UiInspector {
 			return [];
 		}
 		const elements: ScreenElement[] = [];
-		collectElements(root, elements);
+		for (const node of Array.isArray(root) ? root : [root]) {
+			collectElements(node, elements);
+		}
 		return elements;
 	}
 
