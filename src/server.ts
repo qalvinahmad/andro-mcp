@@ -6,10 +6,10 @@ import { ChildProcess } from "node:child_process";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { AdbClient, ActionableError, validatePackageName } from "./adb.js";
+import { AdbClient, ActionableError, textChunks, validatePackageName } from "./adb.js";
 import { UiInspector, ElementSelector, elementCenter } from "./ui.js";
 
-const SERVER_VERSION = "1.0.0";
+const SERVER_VERSION = "1.0.1";
 const ALLOWED_SCREENSHOT_EXTENSIONS = [".png"];
 const ALLOWED_RECORDING_EXTENSIONS = [".mp4"];
 const MAX_RECORDING_SECONDS = 180; // hard limit of android screenrecord
@@ -38,6 +38,8 @@ const KEYCODE_ALIASES: Record<string, string> = {
 
 interface ActiveRecording {
 	process: ChildProcess;
+	/** Process id of screenrecord on the device. */
+	pid: number;
 	devicePath: string;
 	startedAt: number;
 }
@@ -59,7 +61,13 @@ const validateOutputPath = (filePath: string): void => {
 	}
 };
 
-export const createServer = (): McpServer => {
+export interface AndroidMcpServer {
+	server: McpServer;
+	/** Ends recordings that are still running and removes their files from the device. */
+	cleanup: () => void;
+}
+
+export const createServer = (): AndroidMcpServer => {
 	const server = new McpServer({
 		name: "android-mcp",
 		version: SERVER_VERSION,
@@ -68,6 +76,7 @@ export const createServer = (): McpServer => {
 	const adb = new AdbClient();
 	const ui = new UiInspector(adb);
 	const activeRecordings = new Map<string, ActiveRecording>();
+	const startingRecordings = new Set<string>();
 
 	type ZodShape = Record<string, z.ZodType>;
 
@@ -96,6 +105,7 @@ export const createServer = (): McpServer => {
 					if (error instanceof ActionableError) {
 						return {
 							content: [{ type: "text", text: `${error.message}` }],
+							isError: true,
 						};
 					}
 					return {
@@ -189,7 +199,7 @@ export const createServer = (): McpServer => {
 				androidVersion: adb.getProp(id, "ro.build.version.release"),
 				sdkLevel: adb.getProp(id, "ro.build.version.sdk"),
 				screenSize: `${size.width}x${size.height}`,
-				orientation: adb.getOrientation(id),
+				orientation: size.width > size.height ? "landscape" : "portrait",
 				batteryLevel,
 				foregroundApp: current,
 			};
@@ -319,16 +329,13 @@ export const createServer = (): McpServer => {
 		(async ({ device }: { device?: string }) => {
 			try {
 				const id = adb.resolveDevice(device);
-				const screenshot = adb.adb(id, "exec-out", "screencap", "-p");
-				if (screenshot.length < 8 || screenshot[1] !== 0x50) {
-					throw new ActionableError("Screenshot is not a valid PNG. Please try again.");
-				}
+				const screenshot = adb.screenshot(id);
 				return {
 					content: [{ type: "image", data: screenshot.toString("base64"), mimeType: "image/png" }],
 				};
 			} catch (error: any) {
 				return {
-					content: [{ type: "text", text: `Error: ${error.message}` }],
+					content: [{ type: "text", text: error instanceof ActionableError ? error.message : `Error: ${error.message}` }],
 					isError: true,
 				};
 			}
@@ -348,8 +355,7 @@ export const createServer = (): McpServer => {
 			validateFileExtension(saveTo, ALLOWED_SCREENSHOT_EXTENSIONS);
 			validateOutputPath(saveTo);
 			const id = adb.resolveDevice(device);
-			const screenshot = adb.adb(id, "exec-out", "screencap", "-p");
-			fs.writeFileSync(saveTo, screenshot);
+			fs.writeFileSync(saveTo, adb.screenshot(id));
 			return `Screenshot saved to: ${saveTo}`;
 		}
 	);
@@ -592,8 +598,8 @@ export const createServer = (): McpServer => {
 				}
 			}
 
-			if (text !== "") {
-				adb.shell(id, "input", "text", adb.escapeShellText(text));
+			for (const chunk of textChunks(text)) {
+				adb.shell(id, "input", "text", adb.escapeShellText(chunk));
 			}
 			if (submit) {
 				adb.shell(id, "input", "keyevent", "KEYCODE_ENTER");
@@ -695,22 +701,58 @@ export const createServer = (): McpServer => {
 		{},
 		async ({ device, timeLimit }) => {
 			const id = adb.resolveDevice(device);
-			if (activeRecordings.has(id)) {
+			if (activeRecordings.has(id) || startingRecordings.has(id)) {
 				throw new ActionableError(
 					`Device "${id}" is already being recorded. Stop it first with android_stop_recording.`
 				);
 			}
 
 			const devicePath = `/sdcard/android-mcp-recording-${Date.now()}.mp4`;
-			const args = ["shell", "screenrecord"];
-			args.push("--time-limit", `${timeLimit ?? MAX_RECORDING_SECONDS}`);
-			args.push(devicePath);
-
-			const child = adb.spawnAdb(id, ...args);
-			const recording: ActiveRecording = { process: child, devicePath, startedAt: Date.now() };
-			activeRecordings.set(id, recording);
-
-			child.on("error", () => activeRecordings.delete(id));
+			startingRecordings.add(id);
+			try {
+				// `exec` keeps the process id, so the printed one belongs to screenrecord
+				// and stopping this recording leaves other recordings alone
+				const child = adb.spawnAdb(
+					id,
+					"shell",
+					`echo $$; exec screenrecord --time-limit ${timeLimit ?? MAX_RECORDING_SECONDS} ${devicePath}`
+				);
+				let output = "";
+				let exited = false;
+				child.stderr?.on("data", chunk => { output += chunk; });
+				child.on("error", () => { exited = true; });
+				child.on("close", () => { exited = true; });
+				const pid = await new Promise<number | null>(resolve => {
+					const timer = setTimeout(() => resolve(null), 15000);
+					const done = (value: number | null) => {
+						clearTimeout(timer);
+						resolve(value);
+					};
+					let head = "";
+					child.stdout?.on("data", chunk => {
+						head += chunk;
+						const m = head.match(/^\s*(\d+)\r?\n([\s\S]*)/);
+						if (m) {
+							output += m[2];
+							done(Number(m[1]));
+						}
+					});
+					child.on("error", () => done(null));
+					child.on("close", () => done(null));
+				});
+				// a device that cannot record gives up right away
+				await new Promise(resolve => setTimeout(resolve, 700));
+				if (pid === null || exited) {
+					child.kill("SIGKILL");
+					adb.tryShell(id, "rm", "-f", devicePath);
+					throw new ActionableError(
+						`Could not start screen recording on ${id}.${output.trim() ? ` ${output.trim()}` : ""}`
+					);
+				}
+				activeRecordings.set(id, { process: child, pid, devicePath, startedAt: Date.now() });
+			} finally {
+				startingRecordings.delete(id);
+			}
 
 			return `Screen recording started on ${id}. Use android_stop_recording to stop and save it.`;
 		}
@@ -743,7 +785,7 @@ export const createServer = (): McpServer => {
 
 			// ask screenrecord on the device to finalize the file gracefully
 			try {
-				adb.shell(id, "killall", "-2", "screenrecord");
+				adb.shell(id, "kill", "-2", `${recording.pid}`);
 			} catch {
 				// already exited (e.g. time limit reached)
 			}
@@ -822,5 +864,14 @@ export const createServer = (): McpServer => {
 		}
 	);
 
-	return server;
+	const cleanup = (): void => {
+		for (const [id, recording] of activeRecordings) {
+			adb.tryShell(id, "kill", "-2", `${recording.pid}`);
+			recording.process.kill("SIGKILL");
+			adb.tryShell(id, "rm", "-f", recording.devicePath);
+		}
+		activeRecordings.clear();
+	};
+
+	return { server, cleanup };
 };

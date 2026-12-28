@@ -58,6 +58,44 @@ const rawAdb = (args: string[]): Buffer => {
 	}
 };
 
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+
+/**
+ * Returns the PNG inside screencap output. Devices with several displays
+ * print a warning before the image.
+ */
+export const extractPng = (output: Buffer): Buffer => {
+	const start = output.subarray(0, 4096).indexOf(PNG_MAGIC);
+	if (start < 0) {
+		throw new ActionableError("Screenshot is not a valid PNG. The screen may be off or showing secure content -- try again.");
+	}
+	return start === 0 ? output : output.subarray(start);
+};
+
+/**
+ * Screen size in the current orientation, from `wm size` followed by the
+ * `cur=WxH` of `dumpsys window displays`. `wm size` alone reports the
+ * natural orientation, which is wrong in landscape.
+ */
+export const parseScreenSize = (raw: string): { width: number; height: number } | null => {
+	const m =
+		raw.match(/cur=(\d+)x(\d+)/) ||
+		raw.match(/Override size:\s*(\d+)x(\d+)/) ||
+		raw.match(/Physical size:\s*(\d+)x(\d+)/);
+	return m ? { width: Number(m[1]), height: Number(m[2]) } : null;
+};
+
+/**
+ * Splits text for `input text`, which turns "%s" into a space: the two
+ * characters are never sent in the same call.
+ */
+export const textChunks = (text: string): string[] => {
+	const parts = text.split("%s");
+	return parts
+		.map((part, i) => `${i === 0 ? "" : "s"}${part}${i === parts.length - 1 ? "" : "%"}`)
+		.filter(chunk => chunk !== "");
+};
+
 export interface AndroidDevice {
 	id: string;
 	name: string;
@@ -127,6 +165,15 @@ export class AdbClient {
 		return spawn(getAdbPath(), ["-s", deviceId, ...args], {
 			stdio: ["ignore", "pipe", "pipe"],
 		});
+	}
+
+	/** Like shell(), but never throws: for cleanup that must not fail. */
+	public tryShell(deviceId: string, ...args: string[]): void {
+		try {
+			execFileSync(getAdbPath(), ["-s", deviceId, "shell", ...args], { timeout: 5000, stdio: "ignore" });
+		} catch {
+			// the device is gone or the command failed
+		}
 	}
 
 	public listDevices(): AndroidDevice[] {
@@ -230,20 +277,22 @@ export class AdbClient {
 	}
 
 	public getScreenSize(deviceId: string): { width: number; height: number } {
-		const raw = this.shell(deviceId, "wm", "size");
-		// prefer override size when present, else physical size
-		const override = raw.match(/Override size:\s*(\d+)x(\d+)/);
-		const physical = raw.match(/Physical size:\s*(\d+)x(\d+)/);
-		const m = override || physical;
-		if (!m) {
+		const raw = this.shell(deviceId, "wm size; dumpsys window displays | grep -oE 'cur=[0-9]+x[0-9]+' | head -n 1; true");
+		const size = parseScreenSize(raw);
+		if (!size) {
 			throw new ActionableError(`Failed to read screen size from: ${raw.trim()}`);
 		}
-		return { width: Number(m[1]), height: Number(m[2]) };
+		return size;
 	}
 
+	/** What the screen shows now, also while auto-rotate is on. */
 	public getOrientation(deviceId: string): "portrait" | "landscape" {
-		const rotation = this.shell(deviceId, "settings", "get", "system", "user_rotation").trim();
-		return rotation === "0" || rotation === "2" || rotation === "null" ? "portrait" : "landscape";
+		const size = this.getScreenSize(deviceId);
+		return size.width > size.height ? "landscape" : "portrait";
+	}
+
+	public screenshot(deviceId: string): Buffer {
+		return extractPng(this.adb(deviceId, "exec-out", "screencap", "-p"));
 	}
 
 	public getCurrentApp(deviceId: string): { packageName: string; activity: string } {

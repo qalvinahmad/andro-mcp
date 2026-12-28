@@ -174,11 +174,13 @@ Prompts you can give an agent once the server is connected:
 ```
 
 - **Transport:** stdio, stateless — one server process per client session.
-- **Screenshots:** `adb exec-out screencap -p`, returned as PNG (inline base64 image or file).
+- **Screenshots:** `adb exec-out screencap -p`, returned as PNG (inline base64 image or file). Warnings that some devices print before the image are dropped.
 - **UI hierarchy:** `adb exec-out uiautomator dump /dev/tty`, parsed with `fast-xml-parser`, retried up to 10× when the bridge returns a null root. Elements with no size or no useful text/id are filtered out.
-- **Input:** `adb shell input` (tap/swipe/text/keyevent/draganddrop). Text is shell-escaped; only ASCII is supported by `input text`, and non-ASCII input returns an actionable error instead of typing garbage.
-- **Recording:** `adb shell screenrecord` spawned in the background; stop sends `SIGINT` to the on-device process (`killall -2 screenrecord`), waits for the file to finalize, then `adb pull`s it.
+- **Input:** `adb shell input` (tap/swipe/text/keyevent/draganddrop). Text is shell-escaped; only ASCII is supported by `input text`, and non-ASCII input returns an actionable error instead of typing garbage. `%s` is typed as text, not as the space `input text` would make of it.
+- **Recording:** `adb shell screenrecord` spawned in the background; stop sends `SIGINT` to the process id of that recording, waits for the file to finalize, then `adb pull`s it. Other recordings on the device keep running. A recording that is still running when the client disconnects is ended and its file removed from the device.
 - **Foreground app detection:** `dumpsys activity activities` (`ResumedActivity`, covering both pre- and post-Android-13 formats) with `dumpsys window` (`mFocusedApp`) as fallback.
+- **Screen size and orientation:** read as the screen is turned now, so swipes stay on screen in landscape.
+- **Errors:** every failure is returned with `isError`, with a message that says what to try next.
 - **Safety rails:** package names validated against `[a-zA-Z0-9_.]`, output paths must be absolute with allowed extensions, URLs restricted to http(s) unless explicitly overridden.
 
 ### Project layout
@@ -196,6 +198,7 @@ src/
 ```bash
 npm run watch      # rebuild on change
 npm run inspector  # test tools interactively with MCP Inspector
+npm test           # build, then run the tests against a fake adb (no device needed)
 ```
 
 ## Troubleshooting
@@ -214,7 +217,7 @@ npm run inspector  # test tools interactively with MCP Inspector
 Issues and pull requests are welcome. Keep changes small and focused:
 
 1. Fork and create a feature branch.
-2. `npm run build` must pass with no TypeScript errors.
+2. `npm test` must pass.
 3. Verify against a real device or emulator where possible (MCP Inspector makes this easy).
 4. Describe the behavior change in the PR.
 
