@@ -12,7 +12,7 @@ import { SCREEN_SETS, ScreenTester, dpSize } from "./screens.js";
 import { evaluate, loadChecklist, needsPerson, parsePackageDump, readTicks, renderChecklist, requireItem, writeTick } from "./store.js";
 import { UiInspector, ElementSelector, elementCenter } from "./ui.js";
 
-export const SERVER_VERSION = "1.2.0";
+export const SERVER_VERSION = "1.2.1";
 const ALLOWED_SCREENSHOT_EXTENSIONS = [".png"];
 const ALLOWED_RECORDING_EXTENSIONS = [".mp4"];
 const MAX_RECORDING_SECONDS = 180; // hard limit of android screenrecord

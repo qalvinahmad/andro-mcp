@@ -1,6 +1,6 @@
 {
   "name": "andro-mcp",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "MCP server for Android device automation over ADB: screenshots, UI hierarchy, taps, app management, logcat, screen recording, layout tests on 60 screen sizes and a Google Play release checklist",
   "type": "module",
   "main": "dist/index.js",
@@ -37,12 +37,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/qalvinahmad/android-mcp.git"
+    "url": "git+https://github.com/qalvinahmad/andro-mcp.git"
   },
   "bugs": {
-    "url": "https://github.com/qalvinahmad/android-mcp/issues"
+    "url": "https://github.com/qalvinahmad/andro-mcp/issues"
   },
-  "homepage": "https://github.com/qalvinahmad/android-mcp#readme",
+  "homepage": "https://github.com/qalvinahmad/andro-mcp#readme",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",
     "fast-xml-parser": "^5.2.0",

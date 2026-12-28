@@ -54,7 +54,7 @@ Differences by design:
 
 ## Installation
 
-From npm, once version 1.2.0 is published there ([npmjs.com/package/andro-mcp](https://www.npmjs.com/package/andro-mcp)):
+From npm ([npmjs.com/package/andro-mcp](https://www.npmjs.com/package/andro-mcp)):
 
 ```bash
 claude mcp add android -- npx -y andro-mcp
@@ -63,7 +63,7 @@ claude mcp add android -- npx -y andro-mcp
 From source:
 
 ```bash
-git clone https://github.com/qalvinahmad/android-mcp.git andro-mcp
+git clone https://github.com/qalvinahmad/andro-mcp.git
 cd andro-mcp
 npm install
 npm run build

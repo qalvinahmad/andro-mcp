@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- The repository is now `qalvinahmad/andro-mcp`. Links, the npm page and the address of the published checklist point there.
+
 ## 1.2.0
 
 - `android_test_screens` asks the user before it starts, and again before it continues with the tablets and with the Chromebooks. One call now runs phones, tablets and Chromebooks in turn, as far as the user says yes.
