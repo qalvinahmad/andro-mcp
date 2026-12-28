@@ -1,6 +1,6 @@
 {
   "name": "andro-mcp",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "MCP server for Android device automation over ADB: screenshots, UI hierarchy, taps, app management, logcat, screen recording, layout tests on 60 screen sizes and a Google Play release checklist",
   "type": "module",
   "main": "dist/index.js",
@@ -17,7 +17,8 @@
     "start": "node dist/index.js",
     "inspector": "npx @modelcontextprotocol/inspector node dist/index.js",
     "test": "npm run build && node --test test/helpers.test.mjs test/server.test.mjs test/features.test.mjs",
-    "log": "node dist/index.js log"
+    "log": "node dist/index.js log",
+    "prepublishOnly": "npm test"
   },
   "engines": {
     "node": ">=18"
@@ -50,5 +51,8 @@
   "devDependencies": {
     "@types/node": "^22.15.0",
     "typescript": "^5.8.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

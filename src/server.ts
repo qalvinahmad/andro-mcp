@@ -12,7 +12,7 @@ import { SCREEN_SETS, ScreenTester, dpSize } from "./screens.js";
 import { evaluate, loadChecklist, needsPerson, parsePackageDump, readTicks, renderChecklist, requireItem, writeTick } from "./store.js";
 import { UiInspector, ElementSelector, elementCenter } from "./ui.js";
 
-export const SERVER_VERSION = "1.1.0";
+export const SERVER_VERSION = "1.2.0";
 const ALLOWED_SCREENSHOT_EXTENSIONS = [".png"];
 const ALLOWED_RECORDING_EXTENSIONS = [".mp4"];
 const MAX_RECORDING_SECONDS = 180; // hard limit of android screenrecord
@@ -874,6 +874,22 @@ export const createServer = (): AndroidMcpServer => {
 
 	const screenSet = z.enum(["phones", "tablets", "chromebooks"]);
 
+	/** Asks the user a yes/no question through the client. Anything but a clear yes is a no. */
+	const askUser = async (message: string): Promise<boolean> => {
+		const answer = await server.server.elicitInput(
+			{
+				message,
+				requestedSchema: {
+					type: "object",
+					properties: { confirm: { type: "boolean", title: "Yes, run the test" } },
+					required: ["confirm"],
+				},
+			},
+			{ timeout: 10 * 60 * 1000 }
+		);
+		return answer.action === "accept" && answer.content?.confirm === true;
+	};
+
 	tool(
 		"android_list_screen_profiles",
 		"List Screen Profiles",
@@ -896,19 +912,21 @@ export const createServer = (): AndroidMcpServer => {
 		"android_test_screens",
 		"Test Screen Sizes",
 		"Show the current screen of the app on 20 different screens and report layout problems on each: content cut off at the edge, touch targets under 48dp, Flutter overflows, and the app closing. " +
-			"Tests 20 phone screens by default; set 'tablets' or 'chromebooks' for those. Open the screen to test first. " +
+			"Starts with 20 phone screens; set 'tablets' or 'chromebooks' to start there. Open the screen to test first. " +
+			"The user is asked before the test starts, and again before it goes on to the tablets and to the Chromebooks. " +
 			"The device's own screen changes size while this runs (about 3 seconds per screen) and is put back at the end. Screenshots are saved to saveDir; look at the ones with issues.",
 		{
 			device: deviceParam,
-			set: screenSet.optional().describe("Which 20 screens to try. Defaults to 'phones'."),
+			set: screenSet.optional().describe("Which 20 screens to start with. Defaults to 'phones'."),
 			packageName: z.string().optional().describe("App under test. When given, it is reopened if a size change closes it, and that is reported."),
 			saveDir: z.string().optional().describe("Absolute path of a folder for the screenshots. Defaults to a new folder in the temp directory."),
 			offset: z.coerce.number().int().min(0).max(19).optional().describe("Skip this many screens of the set. Defaults to 0."),
 			limit: z.coerce.number().int().min(1).max(20).optional().describe("Try at most this many screens. Defaults to 20. Use 5 to 10 if your client times out."),
 			settle: z.coerce.number().min(300).max(10000).optional().describe("Milliseconds to wait after each size change. Defaults to 1200."),
+			confirmed: z.boolean().optional().describe("Only for clients that cannot show a question to the user: true after the user said yes to this test. Never set it on your own."),
 		},
 		{},
-		async ({ device, set, packageName, saveDir, offset, limit, settle }) => {
+		async ({ device, set, packageName, saveDir, offset, limit, settle, confirmed }) => {
 			const id = adb.resolveDevice(device);
 			if (packageName) {
 				validatePackageName(packageName);
@@ -916,27 +934,68 @@ export const createServer = (): AndroidMcpServer => {
 			if (saveDir && !path.isAbsolute(saveDir)) {
 				throw new ActionableError(`saveDir must be absolute, got "${saveDir}"`);
 			}
-			const chosen = (set ?? "phones") as keyof typeof SCREEN_SETS;
+			const order = ["phones", "tablets", "chromebooks"] as const;
+			const first = (set ?? "phones") as (typeof order)[number];
+			const whole = offset === undefined && limit === undefined;
+			const question = (name: string): string =>
+				`Test ${whole ? 20 : "the chosen"} ${name.replace(/s$/, "")} screens on ${id}? ` +
+				"The screen of the device changes size for about a minute and returns to its own size afterwards.";
+
+			const canAsk = server.server.getClientCapabilities()?.elicitation !== undefined;
+			if (canAsk) {
+				if (!(await askUser(question(first)))) {
+					throw new ActionableError("The user chose not to run the screen test. Do not retry.");
+				}
+			} else if (confirmed !== true) {
+				throw new ActionableError(
+					`This client cannot show a question, so ask the user yourself: "${question(first)}" ` +
+						"Call android_test_screens again with confirmed: true only if they say yes."
+				);
+			}
+
 			const folder = saveDir ?? fs.mkdtempSync(path.join(os.tmpdir(), "andro-mcp-screens-"));
-			const { physical, results } = await screens.run(id, {
-				set: chosen,
-				saveDir: folder,
-				packageName,
-				offset: offset ?? 0,
-				limit: limit ?? 20,
-				settleMs: settle ?? 1200,
-			});
-			const withIssues = results.filter(r => r.issues.length > 0).length;
+			const runs = [];
+			let physical = "";
+			let next: string | undefined;
+			for (const name of order.slice(order.indexOf(first))) {
+				if (runs.length > 0) {
+					// each further set is the user's decision, not the agent's
+					if (!whole) {
+						break;
+					}
+					if (!canAsk) {
+						next = `Ask the user whether to continue with the 20 ${name.replace(/s$/, "")} screens. If they say yes, call android_test_screens with set "${name}" and confirmed: true.`;
+						break;
+					}
+					if (!(await askUser(`The ${runs[runs.length - 1].set} are done. ${question(name)}`))) {
+						next = `The user chose not to continue with the ${name}. Do not run them.`;
+						break;
+					}
+				}
+				const run = await screens.run(id, {
+					set: name,
+					saveDir: folder,
+					packageName,
+					offset: offset ?? 0,
+					limit: limit ?? 20,
+					settleMs: settle ?? 1200,
+				});
+				physical = run.physical;
+				runs.push({
+					set: name,
+					tested: run.results.length,
+					withIssues: run.results.filter(r => r.issues.length > 0).length,
+					results: run.results,
+				});
+			}
 			return JSON.stringify(
 				{
 					device: id,
 					deviceScreen: physical,
-					set: chosen,
-					tested: results.length,
-					withIssues,
 					screenshots: folder,
 					note: "The device is back at its own screen size. 'scaled' screens were made smaller with their density, which keeps the layout the same.",
-					results,
+					...(next ? { next } : {}),
+					runs,
 				},
 				null,
 				2

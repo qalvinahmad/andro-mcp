@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0
+
+- `android_test_screens` asks the user before it starts, and again before it continues with the tablets and with the Chromebooks. One call now runs phones, tablets and Chromebooks in turn, as far as the user says yes.
+- In a client that cannot show questions, the agent must ask in the chat and pass `confirmed: true`, and gets one set per call.
+- The result lists one entry per set under `runs`.
+- Ready for npm: `npx -y andro-mcp`, tests before every publish, and a workflow that publishes a GitHub release to npm.
+- README: links to Hub, by the same developer.
+
 ## 1.1.0
 
 - Renamed to **andro-mcp**. The tools keep their `android_` names. `ANDRO_MCP_*` variables replace `ANDROID_MCP_*`, which still work.

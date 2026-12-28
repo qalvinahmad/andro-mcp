@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 
 import { createServer } from "../dist/server.js";
 
@@ -105,11 +106,28 @@ export const resetFakeAdb = dir => {
 
 export const callsOf = dir => fs.readFileSync(path.join(dir, "calls.log"), "utf8").trim().split("\n");
 
-export const connect = async () => {
+/**
+ * Connects a client to a new server. With `answers`, the client can show
+ * questions to the user and answers them in that order (true is yes).
+ */
+export const connect = async ({ answers } = {}) => {
 	const created = createServer();
 	const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
 	await created.server.connect(serverSide);
-	const client = new Client({ name: "test", version: "1" });
+	const questions = [];
+	const client = new Client({ name: "test", version: "1" }, { capabilities: answers ? { elicitation: {} } : {} });
+	if (answers) {
+		client.setRequestHandler(ElicitRequestSchema, async request => {
+			questions.push(request.params.message);
+			const yes = answers.shift();
+			return yes === undefined ? { action: "cancel" } : { action: "accept", content: { confirm: yes } };
+		});
+	}
 	await client.connect(clientSide);
-	return { client, cleanup: created.cleanup, call: (name, args = {}) => client.callTool({ name, arguments: args }) };
+	return {
+		client,
+		questions,
+		cleanup: created.cleanup,
+		call: (name, args = {}) => client.callTool({ name, arguments: args }, undefined, { timeout: 120000 }),
+	};
 };

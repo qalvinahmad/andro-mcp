@@ -169,7 +169,7 @@ const sizes = () => callsOf(dir).filter(line => /wm size (\d|reset)/.test(line))
 test("tries each screen, reports its problems and puts the device back", { skip }, async () => {
 	fs.writeFileSync(path.join(dir, "logcat.txt"), "I flutter : A RenderFlex overflowed by 24 pixels on the right.\n");
 	const saveDir = path.join(dir, "shots");
-	const result = await call("android_test_screens", { limit: 3, settle: 300, saveDir, packageName: "com.example.app" });
+	const result = await call("android_test_screens", { limit: 3, settle: 300, saveDir, packageName: "com.example.app", confirmed: true });
 	assert.equal(result.isError, undefined, result.content[0].text);
 	const report = JSON.parse(result.content[0].text);
 
@@ -179,14 +179,16 @@ test("tries each screen, reports its problems and puts the device back", { skip 
 		"wm size 720x1520; wm density 320",
 		"wm size reset; wm density reset",
 	]);
-	assert.equal(report.tested, 3);
-	assert.equal(report.withIssues, 3);
-	assert.deepEqual(report.results[0].issues, [
+	assert.equal(report.runs.length, 1);
+	const [phones] = report.runs;
+	assert.equal(phones.tested, 3);
+	assert.equal(phones.withIssues, 3);
+	assert.deepEqual(phones.results[0].issues, [
 		'Cut off at the screen edge: "A long title that needs room", "Close"',
 		'Touch target smaller than 48dp: "Close"',
 		"Flutter layout overflow: A RenderFlex overflowed by 24 pixels on the right.",
 	]);
-	assert.equal(report.results[1].dp, "360x640dp");
+	assert.equal(phones.results[1].dp, "360x640dp");
 	assert.deepEqual(fs.readdirSync(saveDir).sort(), [
 		"phones-01-480x854-240dpi.png",
 		"phones-02-720x1280-320dpi.png",
@@ -196,18 +198,55 @@ test("tries each screen, reports its problems and puts the device back", { skip 
 
 test("returns to a size the user had set before the test", { skip }, async () => {
 	fs.writeFileSync(path.join(dir, "display.json"), JSON.stringify({ size: "600x1000", density: "200" }));
-	await call("android_test_screens", { set: "chromebooks", offset: 19, settle: 300 });
+	await call("android_test_screens", { set: "chromebooks", offset: 19, settle: 300, confirmed: true });
 	assert.deepEqual(sizes(), ["wm size 1440x810; wm density 120", "wm size 600x1000; wm density 200"]);
 	await call("android_reset_screen");
 	assert.equal(sizes().at(-1), "wm size reset; wm density reset");
 });
 
 test("puts the screen back when the server closes in the middle of a test", { skip }, async () => {
-	const running = call("android_test_screens", { limit: 2, settle: 1500 });
+	const running = call("android_test_screens", { limit: 2, settle: 1500, confirmed: true });
 	await new Promise(resolve => setTimeout(resolve, 700));
 	cleanup();
 	assert.equal(sizes().at(-1), "wm size reset; wm density reset");
 	await running;
+});
+
+test("does not start until the user has said yes", { skip }, async () => {
+	const refused = await call("android_test_screens", { settle: 300 });
+	assert.equal(refused.isError, true);
+	assert.match(refused.content[0].text, /ask the user yourself: "Test 20 phone screens on S1\?/);
+	assert.deepEqual(sizes(), []);
+
+	// without a question the agent gets one set per yes
+	const one = JSON.parse((await call("android_test_screens", { settle: 300, confirmed: true })).content[0].text);
+	assert.deepEqual(one.runs.map(run => [run.set, run.tested]), [["phones", 20]]);
+	assert.match(one.next, /Ask the user whether to continue with the 20 tablet screens/);
+});
+
+test("asks the user before the phones, the tablets and the Chromebooks", { skip }, async () => {
+	const asking = await connect({ answers: [true, true, false] });
+	const result = await asking.call("android_test_screens", { settle: 300 });
+	const report = JSON.parse(result.content[0].text);
+	assert.deepEqual(report.runs.map(run => [run.set, run.tested]), [["phones", 20], ["tablets", 20]]);
+	assert.match(report.next, /chose not to continue with the chromebooks/);
+	assert.equal(asking.questions.length, 3);
+	assert.match(asking.questions[0], /^Test 20 phone screens on S1\?/);
+	assert.match(asking.questions[1], /^The phones are done\. Test 20 tablet screens on S1\?/);
+	assert.match(asking.questions[2], /^The tablets are done\. Test 20 chromebook screens/);
+	assert.equal(sizes().length, 42); // 40 screens and two returns to the device's own size
+	assert.equal(sizes().at(-1), "wm size reset; wm density reset");
+	await asking.client.close();
+});
+
+test("leaves the device alone when the user says no", { skip }, async () => {
+	const asking = await connect({ answers: [false] });
+	// a yes from the agent does not replace the user's answer
+	const result = await asking.call("android_test_screens", { settle: 300, confirmed: true });
+	assert.equal(result.isError, true);
+	assert.match(result.content[0].text, /chose not to run/);
+	assert.deepEqual(sizes(), []);
+	await asking.client.close();
 });
 
 test("lists the screens of a set", { skip }, async () => {

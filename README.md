@@ -54,6 +54,14 @@ Differences by design:
 
 ## Installation
 
+From npm, once version 1.2.0 is published there ([npmjs.com/package/andro-mcp](https://www.npmjs.com/package/andro-mcp)):
+
+```bash
+claude mcp add android -- npx -y andro-mcp
+```
+
+From source:
+
 ```bash
 git clone https://github.com/qalvinahmad/android-mcp.git andro-mcp
 cd andro-mcp
@@ -164,7 +172,7 @@ Every tool accepts an optional `device` parameter. When omitted, the server reso
 
 | Tool | Description | Key parameters |
 |---|---|---|
-| `android_test_screens` | Show the current screen of the app on 20 screens and report layout problems on each. | `set?`, `packageName?`, `saveDir?`, `offset?`, `limit?` |
+| `android_test_screens` | Show the current screen of the app on 20 phones, then tablets and Chromebooks, and report layout problems on each. Asks the user before each set. | `set?`, `packageName?`, `saveDir?`, `offset?`, `limit?` |
 | `android_list_screen_profiles` | List the 60 screens with size, density and size in dp. | `set?` |
 | `android_reset_screen` | Put the device back at its own size and density. | `device?` |
 
@@ -189,7 +197,15 @@ Every tool accepts an optional `device` parameter. When omitted, the server reso
 
 ## Test on 20 phones, 20 tablets and 20 Chromebooks
 
-Open the screen you want to check, then ask the agent to test it. `android_test_screens` gives the connected device the size and density of each screen in turn, and for each one saves a screenshot and reports:
+Open the screen you want to check, then ask the agent to test it. The test runs by itself, and you decide each step:
+
+1. andro-mcp asks you before it starts with the 20 phones.
+2. When the phones are done, it asks whether to go on with the 20 tablets.
+3. When the tablets are done, it asks whether to go on with the 20 Chromebooks.
+
+A no ends the test there and keeps the results so far. The question comes from your MCP client, so the agent cannot answer it for you. In a client that cannot show questions, the agent has to ask you in the chat and gets one set per yes.
+
+`android_test_screens` gives the connected device the size and density of each screen in turn, and for each one saves a screenshot and reports:
 
 - text or buttons cut off at the edge of the screen
 - touch targets smaller than 48dp
@@ -198,7 +214,7 @@ Open the screen you want to check, then ask the agent to test it. `android_test_
 
 | Set | Screens |
 |---|---|
-| `phones` (default) | 20 phone screens from 320dp to 448dp wide, 16:9 to 22:9, including the cover screen of a foldable |
+| `phones` (first) | 20 phone screens from 320dp to 448dp wide, 16:9 to 22:9, including the cover screen of a foldable |
 | `tablets` | 20 tablet screens from 600dp wide, 4:3 to 16:10, portrait and landscape, including the inner screen of a foldable |
 | `chromebooks` | 20 laptop screens from 1280x720 to 4K, 16:9, 16:10 and 3:2 |
 
@@ -316,6 +332,28 @@ Issues and pull requests are welcome. Keep changes small and focused:
 2. `npm test` must pass.
 3. Verify against a real device or emulator where possible (MCP Inspector makes this easy).
 4. Describe the behavior change in the PR.
+
+## From the developer of Hub
+
+andro-mcp is made by the developer of **Hub**, a set of tools for running and testing Flutter apps on real phones. They are published and you can try them:
+
+<p>
+  <a href="https://github.com/qalvinahmad/hub"><img src="https://raw.githubusercontent.com/qalvinahmad/hub/main/.github/showcase/hub-promo.gif" width="560" alt="Hub: run a Flutter app on a phone by scanning a QR code"></a>
+</p>
+
+<p>
+  <a href="https://github.com/qalvinahmad/hub"><img src="https://img.shields.io/badge/Open-hub%20(Flutter%20CLI)-2142e8?style=for-the-badge&logo=github" alt="Open the hub repository"></a>
+  <a href="https://github.com/qalvinahmad/hub-macos"><img src="https://img.shields.io/badge/Open-Hub%20for%20macOS-2142e8?style=for-the-badge&logo=github" alt="Open the Hub for macOS repository"></a>
+  <a href="https://github.com/qalvinahmad/hub-android"><img src="https://img.shields.io/badge/Open-Hub%20for%20Android-2142e8?style=for-the-badge&logo=github" alt="Open the Hub for Android repository"></a>
+</p>
+
+- [**hub**](https://github.com/qalvinahmad/hub): a command line tool, on pub.dev as [`hub_flutter`](https://pub.dev/packages/hub_flutter). Type `flutter run hub`, scan the QR code, and the build installs on the phone.
+- [**Hub for macOS**](https://github.com/qalvinahmad/hub-macos): a Mac app that pairs Android phones over Wi-Fi and shows their logs. Download it from its [releases](https://github.com/qalvinahmad/hub-macos/releases/latest).
+- [**Hub for Android**](https://github.com/qalvinahmad/hub-android): the phone app that installs each new build.
+
+## Publishing
+
+`npm publish` runs the tests first. The workflow in `.github/workflows/publish.yml` publishes when a GitHub release is published; it needs the repository secret `NPM_TOKEN`.
 
 ## Trademarks
 
