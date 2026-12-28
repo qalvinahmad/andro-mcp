@@ -24,7 +24,7 @@ export interface Checklist {
 	items: ChecklistItem[];
 }
 
-export const CHECKLIST_URL = "https://raw.githubusercontent.com/qalvinahmad/andro-mcp/main/checklist/play-store.json";
+export const CHECKLIST_URL = "https://raw.githubusercontent.com/qalvinahmad/android-mcp/main/checklist/play-store.json";
 const REFRESH_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 const STALE_AFTER_DAYS = 120;
 const ALLOWED_SOURCES = /^https:\/\/(support\.google\.com|developer\.android\.com|play\.google\.com|play\.google)\//;
