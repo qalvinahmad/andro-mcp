@@ -324,6 +324,15 @@ npm test           # build, then run the tests against a fake adb (no device nee
 | Non-ASCII text fails | `adb shell input text` is ASCII-only. Type the ASCII portion or use the device keyboard. |
 | WiFi connect fails | Ensure wireless debugging or `adb tcpip 5555` is active and the host is reachable. |
 
+## Tech stack
+
+TypeScript · Node.js · MCP · adb
+
+## Documentation
+
+- [Documentation](docs/README.md): features, platforms and how to try it
+- [Changelog](CHANGELOG.md): what changed and when
+
 ## Contributing
 
 Issues and pull requests are welcome. Keep changes small and focused:
